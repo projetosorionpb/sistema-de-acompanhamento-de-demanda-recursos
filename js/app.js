@@ -175,6 +175,17 @@
   }
   function dueDateOf(p) { return dueDateISO(requestDateOf(p)); }
 
+  // Exibe datas no padrão brasileiro dd/mm/aaaa.
+  function fmtDate(v) {
+    if (v == null || v === '') return '';
+    var s = String(v).trim();
+    if (!s) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m) return m[3] + '/' + m[2] + '/' + m[1];
+    var parsed = parseDataSol(s).iso;
+    return parsed ? isoToBr(parsed) : s;
+  }
+
   // ---------- DB (somente nuvem: tudo no Supabase via js/db.js) ----------
   function loadDB() {
     if (window.SADDB) {
@@ -382,7 +393,7 @@
   }
   function divMotivo(d) {
     var m = 'Serviço diverge: SIATE ' + (d.cs || '—') + ' × LIST ' + (d.cl || '—');
-    if ((d.ds || '') !== (d.dl || '')) m += ' • data SIATE ' + (d.ds || '—') + ' × LIST ' + (d.dl || '—');
+    if ((d.ds || '') !== (d.dl || '')) m += ' • data SIATE ' + (fmtDate(d.ds) || '—') + ' × LIST ' + (fmtDate(d.dl) || '—');
     return m;
   }
 
@@ -1166,11 +1177,11 @@
         html += '<tr>' +
           '<td><span class="os-id">' + esc(p.numos) + '</span></td>' +
           '<td class="mono">' + esc(p.codserv || '—') + '</td>' +
-          '<td class="mono">' + esc(p.dataISO || p.datasol || '—') + '</td>' +
+          '<td class="mono">' + esc(fmtDate(p.dataISO || p.datasol) || '—') + '</td>' +
           '<td>' + esc(p.cidade || '—') + '</td>' +
           '<td>' + esc(p.cliente || '—') + '</td>' +
           (state.isAdmin ? '<td class="mono">' + esc(ownerOf(p) || '—') + '</td>' : '') +
-          '<td class="mono">' + esc(p.encerradoEm ? String(p.encerradoEm).slice(0, 10) : '—') + '</td>' +
+          '<td class="mono">' + esc(fmtDate(p.encerradoEm) || '—') + '</td>' +
           '</tr>';
       });
       html += '</tbody></table></div>';
@@ -1369,7 +1380,7 @@
         'NUM OS': p.numos,
         'CODSERV': p.codserv || '',
         'DESCRIÇÃO SERVIÇO': p.dscsvc || '',
-        'DATA SOL': p.dataISO || p.datasol || '',
+        'DATA SOL': fmtDate(p.dataISO || p.datasol),
         'REGIONAL': p.regional || REGIONAL_NOME[p.codreg] || p.codreg || '',
         'CIDADE': p.cidade || '',
         'CLIENTE': p.cliente || '',
@@ -1379,7 +1390,7 @@
         'STATUS': p.statusDemanda || '',
         'RESPONSÁVEL': p.responsavel || '',
         'ORIGEM': p.origem || '',
-        'DESPACHADO EM': p.despachadoEm ? String(p.despachadoEm).slice(0, 10) : '',
+        'DESPACHADO EM': fmtDate(p.despachadoEm),
         'DESPACHADO POR': p.despachadoPor || '',
       };
     });
@@ -1439,11 +1450,11 @@
         html += '<tr>' +
           '<td><span class="os-id">' + esc(p.numos) + '</span></td>' +
           '<td class="mono">' + esc(p.codserv || '—') + '</td>' +
-          '<td class="mono">' + esc(p.dataISO || p.datasol || '—') + '</td>' +
+          '<td class="mono">' + esc(fmtDate(p.dataISO || p.datasol) || '—') + '</td>' +
           '<td>' + esc(p.cidade || '—') + '</td>' +
           '<td>' + esc(p.cliente || '—') + '</td>' +
           (state.isAdmin ? '<td class="mono">' + esc(p.responsavel || '—') + '</td>' : '') +
-          '<td class="mono">' + esc(p.despachadoEm ? String(p.despachadoEm).slice(0, 10) : '—') + '</td>' +
+          '<td class="mono">' + esc(fmtDate(p.despachadoEm) || '—') + '</td>' +
           '<td style="white-space:nowrap"><button class="btn-small" data-act="reabrir" data-os="' + esc(p.numos) + '">Reabrir</button></td>' +
           '</tr>';
       });
@@ -1541,7 +1552,7 @@
           NUMOS: x.numos,
           ORIGEM: x.origem,
           CODSERV: 'SIATE ' + (dd.cs || '—') + ' | LIST ' + (dd.cl || '—'),
-          DATA_SOL: (dd.ds || '—') + ' | ' + (dd.dl || '—'),
+          DATA_SOL: (fmtDate(dd.ds) || '—') + ' | ' + (fmtDate(dd.dl) || '—'),
           REGIONAL: dd.rs || '',
           CIDADE_LOCAL: dd.cid || dd.loc || '',
           CLIENTE: dd.cli || '',
@@ -1554,7 +1565,7 @@
         NUMOS: x.numos,
         ORIGEM: x.origem,
         CODSERV: qget(x, 'c'),
-        DATA_SOL: qget(x, 'd'),
+        DATA_SOL: fmtDate(qget(x, 'd')),
         REGIONAL: qget(x, 'r'),
         CIDADE_LOCAL: qget(x, 'cid') || qget(x, 'loc'),
         CLIENTE: qget(x, 'cli'),
@@ -1703,9 +1714,9 @@
     setTxt('ur-pool', pool);
     // rótulo + controles do período
     var sub = $('ur-periodo-sub');
-    if (sub) sub.textContent = (r.ini === r.fim) ? 'em ' + r.ini : r.ini + ' a ' + r.fim;
+    if (sub) sub.textContent = (r.ini === r.fim) ? 'em ' + fmtDate(r.ini) : fmtDate(r.ini) + ' a ' + fmtDate(r.fim);
     var rl = $('r-range-label');
-    if (rl) rl.textContent = 'Período: ' + r.ini + ' a ' + r.fim + ' · as demais contagens são o estado atual da sua caixa.';
+    if (rl) rl.textContent = 'Período: ' + fmtDate(r.ini) + ' a ' + fmtDate(r.fim) + ' · as demais contagens são o estado atual da sua caixa.';
     var di = $('r-dini'), df = $('r-dfim');
     if (di && document.activeElement !== di) di.value = state.resumo.dini || '';
     if (df && document.activeElement !== df) df.value = state.resumo.dfim || '';
@@ -1786,8 +1797,8 @@
           (state.isAdmin ? '<td class="sel-col"><input type="checkbox" data-sel="' + esc(p.numos) + '"' + (sel ? ' checked' : '') + '></td>' : '') +
           '<td><span class="os-id">' + esc(p.numos) + '</span></td>' +
           '<td class="mono">' + esc(p.codserv || '—') + '</td>' +
-          '<td class="mono">' + esc(p.dataISO || p.datasol || '—') + '</td>' +
-          '<td class="mono' + vencCls + '">' + esc(venc || '—') + '</td>' +
+          '<td class="mono">' + esc(fmtDate(p.dataISO || p.datasol) || '—') + '</td>' +
+          '<td class="mono' + vencCls + '">' + esc(fmtDate(venc) || '—') + '</td>' +
           '<td>' + regionalBadge(p.codreg ? p.codreg + '·' + p.regional : p.regional) + '</td>' +
           '<td>' + esc(p.cidade || '—') + '</td>' +
           '<td>' + esc(p.cliente || '—') + '</td>' +
@@ -1833,7 +1844,7 @@
           det = 'CODSERV ' + esc(qget(x, 'c') || '—') + ' • ' + esc(qget(x, 'loc')) + ' • ' + esc(qget(x, 'desc'));
         } else if (isDiv && dd) {
           det = 'SIATE serv <b>' + esc(dd.cs || '—') + '</b> × LIST serv <b>' + esc(dd.cl || '—') + '</b>' +
-            '<br><span class="mono" style="font-size:11px">data ' + esc(dd.ds || '—') + ' × ' + esc(dd.dl || '—') +
+            '<br><span class="mono" style="font-size:11px">data ' + esc(fmtDate(dd.ds) || '—') + ' × ' + esc(fmtDate(dd.dl) || '—') +
             ' • ' + esc(dd.cid || dd.loc || '—') + ' • ' + esc(dd.cli || dd.desc || '') + '</span>';
           if (inBox[String(x.numos)]) {
             det += '<br><span style="font-size:11px;color:var(--yellow)">já está na caixa — escolher um lado atualiza os dados da OS (status e responsável são mantidos)</span>';
@@ -2756,7 +2767,7 @@
           html += '<tr><td><span class="os-id">' + esc(p.numos) + '</span></td>' +
             '<td class="mono">' + esc(p.codserv || '—') + '</td>' +
             '<td>' + esc(p.cidade || '—') + '</td>' +
-            '<td class="mono">' + esc(p.dataISO || p.datasol || '—') + '</td>' +
+            '<td class="mono">' + esc(fmtDate(p.dataISO || p.datasol) || '—') + '</td>' +
             '<td>' + statusBadge(p.statusDemanda) + '</td>' +
             '<td style="font-size:12px;max-width:240px">' + esc(p.motivoOcorrencia || '—') + '</td>' +
             acts + '</tr>';
@@ -3123,7 +3134,7 @@
       var me = state.user && String(state.user.email || '').toLowerCase() === String(u.email).toLowerCase();
       h += '<tr><td class="mono">' + esc(u.email) + (me ? ' <span class="badge badge-blue">você</span>' : '') + '</td>' +
         '<td>' + (u.role === 'admin' ? '<span class="badge badge-yellow">ADMIN</span>' : '<span class="badge badge-gray">USUÁRIO</span>') + '</td>' +
-        '<td class="mono" style="font-size:11px">' + esc((u.createdAt || '').slice(0, 10)) + '</td>' +
+        '<td class="mono" style="font-size:11px">' + esc(fmtDate(u.createdAt)) + '</td>' +
         '<td style="white-space:nowrap">' +
         (me ? '<span class="mono" style="font-size:11px;color:var(--text3)">conta atual</span>'
           : '<button class="btn-small" data-act="user-role" data-email="' + esc(u.email) + '" data-role="' + esc(u.role) + '">tornar ' + (u.role === 'admin' ? 'usuário' : 'admin') + '</button>') +
