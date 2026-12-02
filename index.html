@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261116b">
+<link rel="stylesheet" href="css/style.css?v=20261202a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js?v=20261104a"></script>
@@ -376,12 +376,26 @@
                 <input type="text" id="f2-cidade" placeholder="Ex: CAMPINA GRANDE">
               </div>
               <div class="field">
-                <label>De</label>
+                <label>Solicitação — de</label>
                 <input type="date" id="f2-dini">
               </div>
               <div class="field">
-                <label>Até</label>
+                <label>Solicitação — até</label>
                 <input type="date" id="f2-dfim">
+              </div>
+              <div class="field">
+                <label>Vencimento — de</label>
+                <input type="date" id="f2-vini">
+              </div>
+              <div class="field">
+                <label>Vencimento — até</label>
+                <input type="date" id="f2-vfim">
+              </div>
+              <div class="field">
+                <label>Data de solicitação</label>
+                <div class="check-row">
+                  <label class="check-pill" id="f2-semdata-pill"><input type="checkbox" id="f2-semdata"> Só sem data</label>
+                </div>
               </div>
               <div class="field">
                 <label>Responsável</label>
@@ -415,6 +429,7 @@
           <span class="chip active" data-st="TODOS">Todos</span>
           <span class="chip" data-st="A INICIAR">A iniciar</span>
           <span class="chip" data-st="EM ANDAMENTO">Em andamento</span>
+          <span class="chip" id="chip-sem-data" title="Mostrar somente OS sem data de solicitação"><span data-icon="calendar" data-size="14"></span> Sem data</span>
         </div>
         <div class="panel-hint" style="margin:-8px 2px 12px">OS com status <b>DESPACHADO</b> saem desta caixa e ficam em <a href="#" id="link-despachados" style="color:var(--accent);font-weight:600">Despachados</a>.</div>
         <div class="status-filter" id="scope-row" style="display:none">
@@ -424,8 +439,13 @@
         <div class="panel panel-slim" id="my-stats-panel" style="display:none">
           <div class="panel-body" id="my-stats" style="font-size:13px"></div>
         </div>
+        <div class="bulk-bar admin-only" id="bulk-bar">
+          <span class="bulk-info"><b id="bulk-count">0</b> OS selecionada(s)</span>
+          <button class="btn-small danger" id="btn-bulk-delete" disabled title="Remove as OS do banco; elas podem voltar em uma próxima importação"><span data-icon="trash" data-size="13"></span>Apagar selecionadas</button>
+          <button class="btn-small" id="btn-bulk-clear" disabled>Limpar seleção</button>
+        </div>
         <div class="panel"><div class="panel-body" id="tbl-principal"></div></div>
-        <div class="panel-hint" style="margin:-8px 2px 20px">Dica: clique em <b>NUM OS</b> ou <b>DATA SOL</b> no cabeçalho da tabela para alternar crescente/decrescente. Com importação diária, use “mais novas primeiro” ou “mais antigas primeiro”.</div>
+        <div class="panel-hint" style="margin:-8px 2px 20px">Dica: clique em <b>NUM OS</b> ou <b>DATA SOL</b> no cabeçalho da tabela para alternar crescente/decrescente. <b>DATA DE VENCIMENTO</b> = data de solicitação + 15 dias úteis (sábado e domingo não contam; se cair no fim de semana, vai para a segunda). Use o filtro <b>Só sem data</b> para localizar OS sem data de solicitação.</div>
       </section>
 
       <!-- ═══ VIEW: ENCERRADOS (todos) ═══ -->
@@ -917,7 +937,7 @@
   </div>
 </div>
 
-<script src="js/app.js?v=20261119b"></script>
+<script src="js/app.js?v=20261202a"></script>
 <script>
   // Drawer mobile (navegação das views fica no app.js via window.SADshow)
   document.getElementById('menu-btn').addEventListener('click', function () {

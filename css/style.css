@@ -393,6 +393,18 @@ body {
 .sort-ico.on { color: var(--accent); opacity: 1; }
 
 /* Tables */
+.bulk-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 10px 14px;
+  background: var(--surface); border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.bulk-bar .bulk-info { font-size: 12.5px; color: var(--text2); }
+.bulk-bar .bulk-info b { color: var(--text); font-family: var(--mono); font-size: 14px; }
+.sel-col { width: 36px; text-align: center !important; padding-left: 10px !important; padding-right: 10px !important; }
+.sel-col input[type="checkbox"] { width: 15px; height: 15px; cursor: pointer; accent-color: var(--accent); vertical-align: middle; }
+tbody tr.row-selected { background: var(--accent-soft); }
+.due-late { color: var(--red); font-weight: 700; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 920px; }
 thead th {

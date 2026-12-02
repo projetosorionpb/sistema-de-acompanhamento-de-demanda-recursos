@@ -14,7 +14,7 @@
     siateRaw: [], siateClean: [], listRaw: [], listClean: [],
     result: null, // {cong, soSiate, soList, log}
     view: 'caixa', search: '', statusFilter: 'TODOS',
-    cf: { reg: '', codserv: '', cidade: '', dini: '', dfim: '', resp: '' }, // filtros da caixa
+    cf: { reg: '', codserv: '', cidade: '', dini: '', dfim: '', vini: '', vfim: '', semData: false, resp: '' }, // filtros da caixa
     metrics: { preset: 'hoje', dini: '', dfim: '', user: [], status: [], reg: [], serv: [] }, // métricas do admin
     resumo: { preset: 'hoje', dini: '', dfim: '' }, // período do resumo do usuário
     encSearch: '', // busca da tela Encerrados
@@ -25,6 +25,7 @@
     sort: { key: 'data-desc' }, // data-desc | data-asc | os-desc | os-asc (clicável no th + select)
     qf: { origem: '', codserv: '' }, // filtros da quarentena
     pagePrincipal: 1, pageQuar: 1, pageEnc: 1, pageOco: 1, pageDesp: 1,
+    sel: {}, // OS marcadas na caixa principal (admin) para apagar em massa
     list: { itens: [], meta: null, carregando: false, token: null, page: 1, filtro: { q: '', os: '', reg: '', status: '', dini: '', dfim: '', semData: false, sort: 'pv-asc' } },
     isAdmin: false, user: null,
     codservOptions: [],
@@ -146,6 +147,33 @@
     } catch (e) { return ''; }
   }
   function todayKey() { return dayKey(new Date().toISOString()); }
+
+  // ---------- vencimento (data de solicitação + 15 dias úteis) ----------
+  // Sábado e domingo não entram na contagem. Se por qualquer motivo a data
+  // final cair em fim de semana, ela é empurrada para a segunda-feira.
+  var DIAS_VENCIMENTO = 15;
+  function dueDateISO(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    if (!m) return '';
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (isNaN(d.getTime())) return '';
+    var add = 0;
+    while (add < DIAS_VENCIMENTO) {
+      d.setDate(d.getDate() + 1);
+      var dow = d.getDay();
+      if (dow !== 0 && dow !== 6) add++;
+    }
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function requestDateOf(p) {
+    if (!p) return '';
+    if (p.dataISO) return p.dataISO;
+    var parsed = parseDataSol(p.datasol);
+    return parsed.iso || '';
+  }
+  function dueDateOf(p) { return dueDateISO(requestDateOf(p)); }
 
   // ---------- DB (somente nuvem: tudo no Supabase via js/db.js) ----------
   function loadDB() {
@@ -983,9 +1011,17 @@
       if (cf.reg && String(p.codreg || '') !== cf.reg) return false;
       if (cf.codserv && String(p.codserv || '') !== cf.codserv) return false;
       if (cf.cidade && String(p.cidade || '').toUpperCase().indexOf(cf.cidade) === -1) return false;
-      if ((cf.dini || cf.dfim) && p.dataISO) {
-        if (cf.dini && p.dataISO < cf.dini) return false;
-        if (cf.dfim && p.dataISO > cf.dfim) return false;
+      var req = requestDateOf(p);
+      if (cf.semData && req) return false;
+      if ((cf.dini || cf.dfim) && req) {
+        if (cf.dini && req < cf.dini) return false;
+        if (cf.dfim && req > cf.dfim) return false;
+      }
+      if (cf.vini || cf.vfim) {
+        var venc = dueDateOf(p);
+        if (!venc) return false;
+        if (cf.vini && venc < cf.vini) return false;
+        if (cf.vfim && venc > cf.vfim) return false;
       }
       if (cf.resp === '__NONE__' && p.responsavel) return false;
       if (cf.resp && cf.resp !== '__NONE__' && p.responsavel !== cf.resp) return false;
@@ -1032,6 +1068,63 @@
     if (col === 'data' && (k === 'data-asc' || k === 'data-desc')) return ' <span class="sort-ico on">' + SADICON(k === 'data-asc' ? 'arrow-up' : 'arrow-down', 13) + '</span>';
     if (col === 'os' && (k === 'os-asc' || k === 'os-desc')) return ' <span class="sort-ico on">' + SADICON(k === 'os-asc' ? 'arrow-up' : 'arrow-down', 13) + '</span>';
     return ' <span class="sort-ico">' + SADICON('sort', 13) + '</span>';
+  }
+
+  // ---------- seleção em massa da caixa (admin) ----------
+  function selectedPrincipalNums() {
+    var out = [];
+    Object.keys(state.sel || {}).forEach(function (k) {
+      if (state.sel[k]) out.push(k);
+    });
+    return out;
+  }
+  function syncBulkBar() {
+    var bar = $('bulk-bar'), count = $('bulk-count'), del = $('btn-bulk-delete'), clr = $('btn-bulk-clear');
+    if (!bar) return;
+    if (!state.isAdmin) { bar.style.display = 'none'; return; }
+    bar.style.display = '';
+    var n = selectedPrincipalNums().length;
+    if (count) count.textContent = n;
+    if (del) del.disabled = n === 0;
+    if (clr) clr.disabled = n === 0;
+  }
+  function syncSelectionUI() {
+    if (!state.isAdmin) return;
+    var boxes = document.querySelectorAll('#tbl-principal input[data-sel]');
+    var all = boxes.length > 0, some = false;
+    boxes.forEach(function (b) {
+      if (b.checked) some = true; else all = false;
+      var tr = b.closest ? b.closest('tr') : null;
+      if (tr) tr.classList.toggle('row-selected', b.checked);
+    });
+    var allBox = $('sel-all-page');
+    if (allBox) { allBox.checked = all; allBox.indeterminate = !all && some; }
+    syncBulkBar();
+  }
+  function deleteSelectedPrincipal() {
+    if (!state.isAdmin) { alert('Somente admin.'); return; }
+    var nums = selectedPrincipalNums();
+    if (!nums.length) return;
+    var set = {};
+    nums.forEach(function (n) { set[n] = 1; });
+    var db = loadDB();
+    var removed = db.principal.filter(function (p) { return set[String(p.numos)]; });
+    if (!removed.length) { state.sel = {}; renderAll(); return; }
+    var amostra = removed.slice(0, 15).map(function (p) {
+      return '• ' + p.numos + (p.cliente ? ' — ' + p.cliente : '');
+    }).join('\n');
+    if (removed.length > 15) amostra += '\n… e mais ' + (removed.length - 15);
+    if (!confirm('Apagar ' + removed.length + ' OS do banco?\n\n' + amostra +
+      '\n\nElas serão removidas da caixa e do banco. Se voltarem em uma próxima importação, entrarão como OS novas.')) return;
+    db.principal = db.principal.filter(function (p) { return !set[String(p.numos)]; });
+    // Remove marcadores da versão anterior que arquivava a exclusão: agora a OS
+    // sai do banco e pode voltar normalmente em uma importação futura.
+    db.reproved = (db.reproved || []).filter(function (r) { return r.origem !== 'EXCLUIDA_CAIXA'; });
+    if (!saveDB(db)) { alert('NÃO SALVOU: banco indisponível (Supabase).'); return; }
+    state.sel = {};
+    var msg = removed.length + ' OS apagada(s) do banco.';
+    renderAll(msg);
+    refreshIfShared(msg);
   }
 
   // ---------- Encerrados (OS concluídas saem da caixa) ----------
@@ -1666,18 +1759,35 @@
     var totalP = Math.max(1, Math.ceil(lp.length / PAGE_SIZE));
     if (state.pagePrincipal > totalP) state.pagePrincipal = totalP;
     var sliceP = lp.slice((state.pagePrincipal - 1) * PAGE_SIZE, state.pagePrincipal * PAGE_SIZE);
+    // Seleção em massa (admin): mantém apenas OS que ainda existem na caixa.
+    var selMap = state.sel || {};
+    if (state.isAdmin) {
+      var validSel = {};
+      db.principal.forEach(function (p) { validSel[String(p.numos)] = 1; });
+      Object.keys(selMap).forEach(function (k) {
+        if (!validSel[k] || !selMap[k]) delete selMap[k];
+      });
+    }
+    var allPageSel = sliceP.length > 0 && sliceP.every(function (p) { return !!selMap[String(p.numos)]; });
     var html = '';
     if (!sliceP.length) {
       html = '<div class="no-results"><div class="big">' + SADICON('inbox', 38) + '</div>Nenhuma demanda na caixa principal.<br>Importe as bases acima (admin) para começar.</div>';
     } else {
       html = '<div class="table-wrap"><table><thead><tr>' +
-        '<th data-sort="os" title="Clique para ordenar por NUM OS" style="cursor:pointer;user-select:none">NUM OS' + sortArrow('os') + '</th><th>CODSERV</th><th data-sort="data" title="Clique para ordenar por DATA SOL (antigas ↔ novas)" style="cursor:pointer;user-select:none">DATA SOL' + sortArrow('data') + '</th><th>REGIONAL</th><th>CIDADE</th><th>CLIENTE</th><th>TELEFONE</th><th>STATUS</th><th>RESPONSÁVEL</th><th>AÇÕES</th>' +
+        (state.isAdmin ? '<th class="sel-col"><input type="checkbox" id="sel-all-page" title="Selecionar todos desta página"' + (allPageSel ? ' checked' : '') + '></th>' : '') +
+        '<th data-sort="os" title="Clique para ordenar por NUM OS" style="cursor:pointer;user-select:none">NUM OS' + sortArrow('os') + '</th><th>CODSERV</th><th data-sort="data" title="Clique para ordenar por DATA SOL (antigas ↔ novas)" style="cursor:pointer;user-select:none">DATA SOL' + sortArrow('data') + '</th><th>DATA DE VENCIMENTO</th><th>REGIONAL</th><th>CIDADE</th><th>CLIENTE</th><th>TELEFONE</th><th>STATUS</th><th>RESPONSÁVEL</th><th>AÇÕES</th>' +
         '</tr></thead><tbody>';
+      var hoje = todayKey();
       sliceP.forEach(function (p) {
-        html += '<tr>' +
+        var venc = dueDateOf(p);
+        var vencCls = (venc && venc < hoje) ? ' due-late' : '';
+        var sel = !!selMap[String(p.numos)];
+        html += '<tr' + (sel ? ' class="row-selected"' : '') + '>' +
+          (state.isAdmin ? '<td class="sel-col"><input type="checkbox" data-sel="' + esc(p.numos) + '"' + (sel ? ' checked' : '') + '></td>' : '') +
           '<td><span class="os-id">' + esc(p.numos) + '</span></td>' +
           '<td class="mono">' + esc(p.codserv || '—') + '</td>' +
           '<td class="mono">' + esc(p.dataISO || p.datasol || '—') + '</td>' +
+          '<td class="mono' + vencCls + '">' + esc(venc || '—') + '</td>' +
           '<td>' + regionalBadge(p.codreg ? p.codreg + '·' + p.regional : p.regional) + '</td>' +
           '<td>' + esc(p.cidade || '—') + '</td>' +
           '<td>' + esc(p.cliente || '—') + '</td>' +
@@ -1699,6 +1809,7 @@
         '<button class="page-btn" data-pg="p-next">›</button></div>';
     }
     $('tbl-principal').innerHTML = html;
+    syncBulkBar();
 
     // quarentena
     var lq = filteredQuar(db);
@@ -2935,6 +3046,8 @@
     if (cf.codserv) n++;
     if (cf.cidade) n++;
     if (cf.dini || cf.dfim) n++;
+    if (cf.vini || cf.vfim) n++;
+    if (cf.semData) n++;
     if (cf.resp) n++;
     return n;
   }
@@ -2957,6 +3070,11 @@
     if ($('f2-cidade')) $('f2-cidade').value = state.cf.cidade;
     if ($('f2-dini')) $('f2-dini').value = state.cf.dini;
     if ($('f2-dfim')) $('f2-dfim').value = state.cf.dfim;
+    if ($('f2-vini')) $('f2-vini').value = state.cf.vini;
+    if ($('f2-vfim')) $('f2-vfim').value = state.cf.vfim;
+    if ($('f2-semdata')) $('f2-semdata').checked = !!state.cf.semData;
+    var semPill = $('f2-semdata-pill');
+    if (semPill) semPill.classList.toggle('on', !!state.cf.semData);
     if ($('f2-resp')) $('f2-resp').value = state.cf.resp;
     if ($('f2-sort')) $('f2-sort').value = state.sort.key;
   }
@@ -3031,6 +3149,13 @@
     document.querySelectorAll('.chip[data-st]').forEach(function (c) {
       c.classList.toggle('active', c.getAttribute('data-st') === state.statusFilter);
     });
+    var semPill = $('f2-semdata-pill');
+    if (semPill) semPill.classList.toggle('on', !!state.cf.semData);
+    var semInp = $('f2-semdata');
+    if (semInp) semInp.checked = !!state.cf.semData;
+    var semChip = $('chip-sem-data');
+    if (semChip) semChip.classList.toggle('active', !!state.cf.semData);
+    syncBulkBar();
     syncF2Toggle();
     showView(state.view);
   }
@@ -3547,13 +3672,19 @@
     document.querySelectorAll('.chip[data-scope]').forEach(function (c) {
       c.addEventListener('click', function () { state.scope = c.getAttribute('data-scope'); state.pagePrincipal = 1; renderAll(); });
     });
+    var semChipBtn = $('chip-sem-data');
+    if (semChipBtn) semChipBtn.addEventListener('click', function () {
+      state.cf.semData = !state.cf.semData;
+      state.pagePrincipal = 1;
+      renderAll();
+    });
     var bs = $('btn-search');
     if (bs) bs.addEventListener('click', applySearch);
     var qi = $('q');
     if (qi) qi.addEventListener('keydown', function (e) { if (e.key === 'Enter') applySearch(); });
 
     // filtros da caixa
-    ['f2-reg', 'f2-codserv', 'f2-cidade', 'f2-dini', 'f2-dfim', 'f2-resp'].forEach(function (id) {
+    ['f2-reg', 'f2-codserv', 'f2-cidade', 'f2-dini', 'f2-dfim', 'f2-vini', 'f2-vfim', 'f2-resp'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
@@ -3563,11 +3694,24 @@
           cidade: ((($('f2-cidade') || {}).value) || '').toUpperCase().trim(),
           dini: (($('f2-dini') || {}).value) || '',
           dfim: (($('f2-dfim') || {}).value) || '',
+          vini: (($('f2-vini') || {}).value) || '',
+          vfim: (($('f2-vfim') || {}).value) || '',
+          semData: !!(($('f2-semdata') || {}).checked),
           resp: ($('f2-resp') || {}).value || '',
         };
         state.pagePrincipal = 1;
         renderAll();
       });
+    });
+    var f2semPill = $('f2-semdata-pill');
+    if (f2semPill) f2semPill.addEventListener('click', function () {
+      // O clique da pílula é tratado no delegado global; lê o estado depois.
+      setTimeout(function () {
+        var inp = $('f2-semdata');
+        state.cf.semData = !!(inp && inp.checked);
+        state.pagePrincipal = 1;
+        renderAll();
+      }, 0);
     });
     // ordenação da caixa (select + clique no th)
     var fsort = $('f2-sort');
@@ -3589,9 +3733,11 @@
     });
     var f2c = $('btn-f2-clear');
     if (f2c) f2c.addEventListener('click', function () {
-      state.cf = { reg: '', codserv: '', cidade: '', dini: '', dfim: '', resp: '' };
+      state.cf = { reg: '', codserv: '', cidade: '', dini: '', dfim: '', vini: '', vfim: '', semData: false, resp: '' };
       state.search = ''; if ($('q')) $('q').value = '';
       state.statusFilter = 'TODOS'; state.pagePrincipal = 1;
+      if ($('f2-semdata')) $('f2-semdata').checked = false;
+      var semP = $('f2-semdata-pill'); if (semP) semP.classList.remove('on');
       syncCaixaFilterInputs();
       renderAll();
     });
@@ -3601,6 +3747,34 @@
       try { open = localStorage.getItem('sad-f2-open') !== '0'; } catch (e) {}
       try { localStorage.setItem('sad-f2-open', open ? '0' : '1'); } catch (e) {}
       syncF2Toggle();
+    });
+
+    // seleção em massa na caixa principal (admin)
+    var bulkDel = $('btn-bulk-delete');
+    if (bulkDel) bulkDel.addEventListener('click', deleteSelectedPrincipal);
+    var bulkClr = $('btn-bulk-clear');
+    if (bulkClr) bulkClr.addEventListener('click', function () {
+      state.sel = {};
+      renderAll('Seleção limpa.');
+    });
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute) return;
+      if (t.id === 'sel-all-page') {
+        var on = !!t.checked;
+        document.querySelectorAll('#tbl-principal input[data-sel]').forEach(function (b) {
+          b.checked = on;
+          var n = b.getAttribute('data-sel');
+          if (on) state.sel[n] = 1; else delete state.sel[n];
+        });
+        syncSelectionUI();
+        return;
+      }
+      if (t.getAttribute('data-sel') !== null && t.closest && t.closest('#tbl-principal')) {
+        var num = t.getAttribute('data-sel');
+        if (t.checked) state.sel[num] = 1; else delete state.sel[num];
+        syncSelectionUI();
+      }
     });
 
     // filtros da quarentena (origem + serviço)
@@ -4079,7 +4253,7 @@
     if (bb) bb.addEventListener('click', pushToDB);
     var bf = $('btn-clearfilters');
     if (bf) bf.addEventListener('click', function () {
-      document.querySelectorAll('.check-pill').forEach(function (pill) {
+      document.querySelectorAll('#panel-filtros .check-pill').forEach(function (pill) {
         var inp = pill.querySelector('input');
         inp.checked = true; pill.classList.add('on');
       });
