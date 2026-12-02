@@ -445,7 +445,7 @@
           <button class="btn-small" id="btn-bulk-clear" disabled>Limpar seleção</button>
         </div>
         <div class="panel"><div class="panel-body" id="tbl-principal"></div></div>
-        <div class="panel-hint" style="margin:-8px 2px 20px">Dica: clique em <b>NUM OS</b> ou <b>DATA SOL</b> no cabeçalho da tabela para alternar crescente/decrescente. <b>DATA DE VENCIMENTO</b> = data de solicitação + 15 dias úteis (sábado e domingo não contam; se cair no fim de semana, vai para a segunda). Use o filtro <b>Só sem data</b> para localizar OS sem data de solicitação.</div>
+        <div class="panel-hint" style="margin:-8px 2px 20px">Dica: clique em <b>NUM OS</b> ou <b>DATA SOL</b> no cabeçalho da tabela para alternar crescente/decrescente. <b>DATA DE VENCIMENTO</b> = data de solicitação + 15 dias corridos; se o 15º dia cair em sábado ou domingo, o vencimento vai para a segunda-feira. Use o filtro <b>Só sem data</b> para localizar OS sem data de solicitação.</div>
       </section>
 
       <!-- ═══ VIEW: ENCERRADOS (todos) ═══ -->
@@ -937,7 +937,7 @@
   </div>
 </div>
 
-<script src="js/app.js?v=20261202b"></script>
+<script src="js/app.js?v=20261202c"></script>
 <script>
   // Drawer mobile (navegação das views fica no app.js via window.SADshow)
   document.getElementById('menu-btn').addEventListener('click', function () {

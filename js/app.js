@@ -148,21 +148,17 @@
   }
   function todayKey() { return dayKey(new Date().toISOString()); }
 
-  // ---------- vencimento (data de solicitação + 15 dias úteis) ----------
-  // Sábado e domingo não entram na contagem. Se por qualquer motivo a data
-  // final cair em fim de semana, ela é empurrada para a segunda-feira.
+  // ---------- vencimento (data de solicitação + 15 dias corridos) ----------
+  // Os fins de semana anteriores contam normalmente. Apenas o 15º dia é
+  // ajustado: se ele cair em sábado ou domingo, o vencimento vai para a
+  // segunda-feira seguinte.
   var DIAS_VENCIMENTO = 15;
   function dueDateISO(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
     if (!m) return '';
     var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     if (isNaN(d.getTime())) return '';
-    var add = 0;
-    while (add < DIAS_VENCIMENTO) {
-      d.setDate(d.getDate() + 1);
-      var dow = d.getDay();
-      if (dow !== 0 && dow !== 6) add++;
-    }
+    d.setDate(d.getDate() + DIAS_VENCIMENTO);
     while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
     var p = function (n) { return String(n).padStart(2, '0'); };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
