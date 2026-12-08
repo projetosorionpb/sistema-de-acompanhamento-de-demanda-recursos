@@ -1420,6 +1420,57 @@
       alert('Falha ao gerar XLSX. Tente o CSV.');
     }
   }
+  // ---------- exportar caixa principal (sempre o FILTRADO; sem filtro, todas) ----------
+  var CAIXA_EXP_COLS = ['NUM OS', 'CODSERV', 'DESCRIÇÃO SERVIÇO', 'DATA SOL', 'DATA DE VENCIMENTO', 'REGIONAL', 'CIDADE', 'CLIENTE', 'TEL1', 'TEL2', 'OBSERVAÇÃO', 'STATUS', 'RESPONSÁVEL', 'ORIGEM'];
+  function caixaToRows(list) {
+    return list.map(function (p) {
+      return {
+        'NUM OS': p.numos,
+        'CODSERV': p.codserv || '',
+        'DESCRIÇÃO SERVIÇO': p.dscsvc || '',
+        'DATA SOL': fmtDate(p.dataISO || p.datasol),
+        'DATA DE VENCIMENTO': fmtDate(dueDateOf(p)),
+        'REGIONAL': p.regional || REGIONAL_NOME[p.codreg] || p.codreg || '',
+        'CIDADE': p.cidade || '',
+        'CLIENTE': p.cliente || '',
+        'TEL1': p.tel1 || p.telefone || '',
+        'TEL2': p.tel2 || '',
+        'OBSERVAÇÃO': p.obs || '',
+        'STATUS': p.statusDemanda || '',
+        'RESPONSÁVEL': p.responsavel || '',
+        'ORIGEM': p.origem || '',
+      };
+    });
+  }
+  function caixaExpName(ext) {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    return 'caixa_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + '.' + ext;
+  }
+  function exportCaixaCSV() {
+    var rows = caixaToRows(filteredPrincipal(loadDB()));
+    if (!rows.length) { alert('Nada para exportar com os filtros atuais.'); return; }
+    function cell(v) {
+      v = String(v == null ? '' : v);
+      return (/[";\n\r]/.test(v)) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }
+    var txt = '\uFEFF' + CAIXA_EXP_COLS.join(';') + '\r\n' +
+      rows.map(function (r) { return CAIXA_EXP_COLS.map(function (c) { return cell(r[c]); }).join(';'); }).join('\r\n');
+    downloadBlob(new Blob([txt], { type: 'text/csv;charset=utf-8' }), caixaExpName('csv'));
+  }
+  function exportCaixaXLSX() {
+    var rows = caixaToRows(filteredPrincipal(loadDB()));
+    if (!rows.length) { alert('Nada para exportar com os filtros atuais.'); return; }
+    try {
+      var ws = XLSX.utils.json_to_sheet(rows, { header: CAIXA_EXP_COLS });
+      ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 34 }, { wch: 11 }, { wch: 18 }, { wch: 11 }, { wch: 20 }, { wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 32 }, { wch: 13 }, { wch: 26 }, { wch: 20 }];
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Caixa');
+      XLSX.writeFile(wb, caixaExpName('xlsx'));
+    } catch (e) {
+      console.error(e);
+      alert('Falha ao gerar XLSX. Tente o CSV.');
+    }
+  }
   function renderDespachados() {
     var el = $('tbl-despachados');
     if (!el) return;
@@ -3965,6 +4016,11 @@
     if (despExport) despExport.addEventListener('click', exportDespachadosXLSX);
     var despExportTop = $('btn-desp-export-top');
     if (despExportTop) despExportTop.addEventListener('click', exportDespachadosXLSX);
+    // export da caixa principal (admin, respeita os filtros)
+    var caixaExpXlsx = $('btn-f2-exp-xlsx');
+    if (caixaExpXlsx) caixaExpXlsx.addEventListener('click', exportCaixaXLSX);
+    var caixaExpCsv = $('btn-f2-exp-csv');
+    if (caixaExpCsv) caixaExpCsv.addEventListener('click', exportCaixaCSV);
     // ordenação por clique no cabeçalho da tabela de Despachados
     document.addEventListener('click', function (e) {
       var th = e.target.closest ? e.target.closest('th[data-dsort]') : null;
